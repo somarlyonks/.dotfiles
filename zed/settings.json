@@ -46,13 +46,7 @@
     },
     "cli_default_open_behavior": "new_window",
     "agent_servers": {
-        "pi-acp": {
-            "default_config_options": {
-                "model": "closerouter/ark/deepseek-v4-flash"
-            },
-            "type": "registry",
         },
-    },
     "edit_predictions": {
         "mode": "eager",
         "provider": "mercury",
@@ -87,7 +81,7 @@
         "default_model": {
             "speed": "fast",
             "provider": "closerouter",
-            "model": "ark/deepseek-v4.1-flash",
+            "model": "ark/glm-5.3",
             "enable_thinking": false,
         },
         "favorite_models": [
