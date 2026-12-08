@@ -8,6 +8,15 @@ Oh-my-zsh
 
 `git clone https://github.com/zsh-users/zsh-autosuggestions ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions`
 
+### tmux-window-name
+
+Local plugin, nothing to install: it lives in `zsh/plugins/tmux-window-name` and is loaded
+because `ZSH_CUSTOM` points at this repo's `zsh/` directory. It renames the current tmux
+window to `<command>:<dir>` when a command runs, and back to `<dir>` when the prompt
+returns. It does this from `preexec`/`precmd` in the shell rather than from tmux, because
+`pane_current_command` only reports the executable a command ends up running (e.g. `node`
+for `pi`) and tmux never sees the typed command line.
+
 ## Theme
 
 A modified minimalist [arrow.zsh-theme](https://github.com/robbyrussell/oh-my-zsh/blob/master/themes/arrow.zsh-theme) original from [oh-my-zsh](http://ohmyz.sh/).
