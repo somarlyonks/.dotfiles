@@ -7,6 +7,12 @@
 // custom settings, run `zed: open default settings` from the
 // command palette (cmd-shift-p / ctrl-shift-p)
 {
+    "debugger": {
+        "button": false
+    },
+    "outline_panel": {
+        "button": false
+    },
     "telemetry": {
         "diagnostics": false,
         "metrics": false,
@@ -86,23 +92,8 @@
         },
         "favorite_models": [
             {
-                "provider": "closerouter",
-                "model": "ark/glm-5.2",
-                "enable_thinking": true
-            },
-            {
-                "provider": "closerouter",
-                "model": "ark/ark-code-latest",
-                "enable_thinking": false
-            },
-            {
-                "provider": "closerouter",
-                "model": "z.ai/glm-5.3-flash",
-                "enable_thinking": false
-            },
-            {
-                "provider": "closerouter",
-                "model": "ark/deepseek-v4-flash",
+                "provider": "deepseek",
+                "model": "deepseek-flash",
                 "enable_thinking": false
             }
         ],
@@ -279,7 +270,7 @@
     "language_models": {
         "openai_compatible": {
             "closerouter": {
-                "api_url": "https://yangs-mac-mini.tail22c3e1.ts.net/v1",
+                "api_url": "https://yangs-mac-mini.halley-scala.ts.net/v1",
                 "available_models": [
                     {
                         "name": "deepseek/deepseek-flash",
@@ -288,38 +279,16 @@
                         "max_output_tokens": 384000,
                     },
                     {
-                        "name": "ark/deepseek-v4.1-flash",
-                        "display_name": "DS41F - Ark",
+                        "name": "opendesign/deepseek-v4.1-flash",
+                        "display_name": "DS41F - OD",
                         "max_tokens": 1000000,
                         "max_output_tokens": 384000,
-                    },
-                    {
-                        "name": "ark/glm-5.3",
-                        "display_name": "GLM 5.3",
-                        "max_tokens": 1024000,
-                        "max_output_tokens": 65536,
                     },
                     {
                         "name": "z.ai/glm-5.3-flash",
                         "display_name": "GLM 5.3 Flash",
                         "max_tokens": 1024000,
-                    },
-                    {
-                        "name": "cpa/gemini-3.8-flash-high",
-                        "display_name": "Gemini 3.8 Flash - CPA",
-                        "max_tokens": 1024000,
-                    },
-                ]
-            },
-            "crdev": {
-                "api_url": "http://127.0.0.1:6712/v1",
-                "available_models": [
-                    {
-                        "name": "ark/deepseek-v4-flash",
-                        "display_name": "DS4F - Ark",
-                        "max_tokens": 1000000,
-                        "max_output_tokens": 384000,
-                    },
+                    }
                 ]
             },
             "deepseek": {
