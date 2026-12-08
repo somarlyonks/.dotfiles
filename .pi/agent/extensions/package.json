@@ -1,0 +1,15 @@
+{
+    "name": "pi-extensions",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Pi extensions monorepo",
+    "scripts": {
+        "postinstall": "pi-link-deps"
+    },
+    "devDependencies": {
+        "@somarlyonks/pi-link-deps": "^1",
+        "@somarlyonks/eslint": "^1",
+        "@types/node": "^24",
+        "eslint": "^10"
+    }
+}
