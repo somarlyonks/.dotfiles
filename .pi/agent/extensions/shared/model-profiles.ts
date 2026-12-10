@@ -18,9 +18,9 @@
 import type {Model} from '@earendil-works/pi-ai'
 
 export interface WorkingLabels {
-    /** Leading text of the live working indicator, e.g. "Deep diving". */
+    /** Leading text of the live working indicator, present tense. */
     present: string
-    /** Past-tense label persisted in the transcript, e.g. "Deep dived". */
+    /** Past-tense label persisted in the transcript. */
     past: string
 }
 
@@ -93,6 +93,23 @@ const GEMINI_SPARKLE_FRAMES: string[][] = [
     ['⠀⠀⠀⣄⠀⠀⠀', '⠀⠠⢾⣿⡷⠂⠀', '⠀⠀⠀⠙⠀⠀⠀'],
 ]
 
+/**
+ * Muse's squiggle mark (muse.ai/images/favicon/app-squiggle.svg) rendered from
+ * its centerline as a thin braille stroke (11x4 cells, ~1.48:1 aspect),
+ * rippling through one sine wave across its width in 8 steps.
+ * Coloured by the profile's gradient: the mark's official stops.
+ */
+const MUSE_SQUIGGLE_FRAMES: string[][] = [
+    ['⠀⠀⣀⠀⠀⠀⠀⠀⠀⠀⠀', '⣴⠟⣿⠀⣰⣿⠀⣰⣷⠀⠀', '⠀⠀⣿⣼⠃⣿⡼⠃⣿⣠⠖', '⠀⠀⠛⠁⠀⠉⠀⠀⠉⠁⠀'],
+    ['⠀⢀⣤⠀⠀⠀⠀⠀⠀⠀⠀', '⠴⠋⣿⠀⣰⣶⠀⣠⣶⠀⠀', '⠀⠀⣿⣼⠃⣿⣰⠃⣿⣴⠟', '⠀⠀⠙⠁⠀⠛⠁⠀⠉⠁⠀'],
+    ['⠀⣠⣤⠀⠀⠀⠀⠀⠀⠀⠀', '⠼⠋⣿⠀⣰⣶⠀⢠⣶⠀⠀', '⠀⠀⣿⡾⠃⣿⣠⠏⣿⣰⠟', '⠀⠀⠈⠀⠀⠛⠁⠀⠛⠁⠀'],
+    ['⠀⣠⣶⠀⠀⠀⠀⠀⠀⠀⠀', '⠴⠋⣿⢀⣴⣲⠀⢀⣤⠀⠀', '⠀⠀⢿⡞⠁⣿⣠⠟⣿⣠⠞', '⠀⠀⠀⠀⠀⠙⠋⠀⠻⠃⠀'],
+    ['⠀⢠⣶⠀⠀⠀⠀⠀⠀⠀⠀', '⣰⠋⣿⢀⡾⣿⠀⢀⣤⠀⠀', '⠀⠀⢿⠟⠁⣿⣰⠟⣿⢀⡖', '⠀⠀⠀⠀⠀⠈⠁⠀⠿⠋⠀'],
+    ['⠀⢀⣴⠀⠀⣀⠀⠀⠀⠀⠀', '⣠⠏⣿⢀⡾⣿⠀⢠⣤⠀⠀', '⠀⠀⣿⡞⠀⣿⣴⠏⣿⢀⡴', '⠀⠀⠈⠀⠀⠈⠁⠀⠻⠏⠀'],
+    ['⠀⠀⣤⠀⠀⣀⠀⠀⠀⠀⠀', '⣠⠞⣿⢀⡼⣿⠀⣠⣦⠀⠀', '⠉⠀⣿⡞⠁⢿⡼⠋⣿⢀⡴', '⠀⠀⠈⠀⠀⠀⠀⠀⠻⠋⠀'],
+    ['⠀⠀⣠⠀⠀⠀⠀⠀⠀⠀⠀', '⣠⠞⣿⠀⡼⣿⠀⣰⣶⠀⠀', '⠀⠀⣿⡼⠁⣿⠼⠃⣿⣠⡴', '⠀⠀⠙⠁⠀⠀⠀⠀⠙⠋⠀'],
+]
+
 export const MODEL_PROFILES: ModelProfile[] = [
     {
         id: 'deepseek',
@@ -100,6 +117,17 @@ export const MODEL_PROFILES: ModelProfile[] = [
         accent: '#4D6BFE',
         working: {present: 'Deep diving', past: 'Deep dived'},
         animation: {frames: WHALE_FRAMES, ms: 100},
+    },
+    {
+        id: 'muse',
+        patterns: ['muse'],
+        accent: '#0082FB',
+        working: {present: 'Musing', past: 'Mused'},
+        animation: {
+            frames: MUSE_SQUIGGLE_FRAMES,
+            ms: 80,
+            gradient: ['#0082FB', '#0064E0', '#0040DC'],
+        },
     },
     {
         id: 'gemini',

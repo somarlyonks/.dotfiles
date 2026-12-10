@@ -2,9 +2,8 @@
  * working-message
  *
  * Shows a live working message while the agent runs, for every model. The
- * wording comes from the matching entry in `shared/model-profiles.ts`:
- * "Deep diving"/"Deep dived" for DeepSeek, "Aligning"/"Aligned" for Gemini,
- * and "Working"/"Worked" otherwise.
+ * wording comes from the matching entry in `shared/model-profiles.ts`,
+ * falling back to "Working"/"Worked" for models with no profile.
  *
  * TPS MEASUREMENT
  * Pi only exposes extension statuses (like pi-token-speed's `tokenSpeed`) to a

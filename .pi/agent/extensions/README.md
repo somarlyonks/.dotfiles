@@ -8,6 +8,7 @@ These extensions are copied from [mitsuhiko/agent-stuff](https://github.com/mits
 
 ## hand-crafted
 
+- context-breakdown
 - english-coach
 - model-theme
 - working-message
