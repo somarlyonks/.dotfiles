@@ -51,8 +51,7 @@
         "include_ignored": "smart",
     },
     "cli_default_open_behavior": "new_window",
-    "agent_servers": {
-        },
+    "agent_servers": {},
     "edit_predictions": {
         "mode": "eager",
         "provider": "mercury",
@@ -72,6 +71,11 @@
     "agent_buffer_font_size": 16.0,
     "agent_ui_font_size": 16.0,
     "agent": {
+        "commit_message_model": {
+            "provider": "closerouter",
+            "model": "deepseek/deepseek-v4.1-flash",
+            "enable_thinking": false
+        },
         "notify_when_agent_waiting": "never",
         "sandbox_permissions": {
             "allow_unsandboxed": true,
@@ -84,19 +88,6 @@
         },
         "profiles": {},
         "default_profile": "write",
-        "default_model": {
-            "speed": "fast",
-            "provider": "closerouter",
-            "model": "ark/glm-5.3",
-            "enable_thinking": false,
-        },
-        "favorite_models": [
-            {
-                "provider": "deepseek",
-                "model": "deepseek-flash",
-                "enable_thinking": false
-            }
-        ],
         "model_parameters": [],
         "tool_permissions": {
             "tools": {
