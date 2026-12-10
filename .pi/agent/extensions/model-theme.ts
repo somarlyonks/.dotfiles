@@ -20,9 +20,9 @@
  * short window (see THEME_REASSERT_DELAYS_MS).
  *
  * Animation provenance: the default is Pi's installer logo (pi.dev/install.sh
- * `pi_logo_animation`, compactly re-rendered), the DeepSeek profile uses
- * braille encodings of deepseek-harness' running-whale@2x.png, and the Gemini
- * profile is a spinning braille four-point sparkle with a gradient sweep.
+ * `pi_logo_animation`, compactly re-rendered). Profile animations are brailled
+ * art defined next to their profile in `shared/model-profiles.ts`, where the
+ * comments there record where each came from.
  */
 
 import {Theme, type ExtensionAPI, type ExtensionContext} from '@earendil-works/pi-coding-agent'
