@@ -7,16 +7,20 @@
  * via tool-result messages.
  *
  * Conversation tokens are estimated the way Pi estimates them for
- * compaction (chars/4) over the session projection. The header total
- * prefers the provider-reported `ctx.getContextUsage()`, so categories may
- * not sum to it. System categories come from `getSystemPromptOptions()`
- * (base inputs, without per-turn `before_agent_start` rewrites).
+ * compaction (chars/4) over the session projection. chars/4 is off by
+ * content type — code and JSON run denser than prose — so the categories are
+ * scaled by `provider total / estimated total`, the only ground truth there
+ * is. The factor is keyed per model (tokenizers differ), kept in this
+ * session's own entries, and reused when no provider total is available
+ * (right after compaction, before the next response). System categories come
+ * from `getSystemPromptOptions()` — base inputs, without per-turn
+ * `before_agent_start` rewrites.
  *
  * The overlay is transient: it never enters the transcript or the model
  * context. Outside the TUI it falls back to a notification or stdout.
  */
 
-import type {ExtensionAPI, ExtensionCommandContext, Theme} from '@earendil-works/pi-coding-agent'
+import type {ExtensionAPI, ExtensionCommandContext, ExtensionContext, Theme} from '@earendil-works/pi-coding-agent'
 import {estimateTokens, formatSkillsForPrompt} from '@earendil-works/pi-coding-agent'
 import {Key, matchesKey, truncateToWidth, type Component, type TUI} from '@earendil-works/pi-tui'
 
@@ -34,8 +38,39 @@ interface ContextBreakdown {
     title: string
     window: number
     used: number
-    usedIsEstimated: boolean
     rows: CategoryRow[]
+    /** Multiplier applied to the chars/4 categories, and where it came from. */
+    calibration: {factor: number, source: 'reported' | 'remembered' | 'none'}
+}
+
+/** Custom entry holding this session's last calibration, keyed by model. */
+const ENTRY_TYPE = 'context-breakdown'
+
+interface Calibration {
+    model: string
+    factor: number
+}
+
+/** Per-session calibration, restored from the session's own entries. */
+interface CalibrationState {
+    last?: Calibration
+}
+
+function modelKey (model: {provider: string, id: string} | undefined): string {
+    return model ? `${model.provider}/${model.id}` : 'unknown'
+}
+
+/** The last calibration this session recorded, if any. */
+function restoreCalibration (ctx: ExtensionContext): Calibration | undefined {
+    let last: Calibration | undefined
+    for (const entry of ctx.sessionManager.getEntries()) {
+        if (entry.type !== 'custom' || entry.customType !== ENTRY_TYPE) continue
+        const data = entry.data as Partial<Calibration> | undefined
+        if (typeof data?.model === 'string' && typeof data.factor === 'number') {
+            last = {model: data.model, factor: data.factor}
+        }
+    }
+    return last
 }
 
 function tokensFromChars (chars: number): number {
@@ -247,7 +282,7 @@ function systemBreakdown (pi: ExtensionAPI, ctx: ExtensionCommandContext): {
     }
 }
 
-function buildBreakdown (pi: ExtensionAPI, ctx: ExtensionCommandContext): ContextBreakdown {
+function buildBreakdown (pi: ExtensionAPI, ctx: ExtensionCommandContext, state: CalibrationState): ContextBreakdown {
     const conversation = conversationBreakdown(ctx)
     const system = systemBreakdown(pi, ctx)
 
@@ -274,11 +309,27 @@ function buildBreakdown (pi: ExtensionAPI, ctx: ExtensionCommandContext): Contex
     const estimated = rows.reduce((sum, row) => sum + row.tokens, 0)
     // A fresh session reports 0 before the first provider response; the
     // category estimates are the only total available then.
-    const usedIsEstimated = usage?.tokens == null || (usage.tokens === 0 && estimated > 0)
-    const used = usedIsEstimated ? estimated : usage!.tokens!
+    const usedReported = usage?.tokens != null && !(usage.tokens === 0 && estimated > 0)
+    const key = modelKey(ctx.model)
+
+    const computed = usedReported ? usage!.tokens! / estimated : undefined
+    const remembered = state.last?.model === key ? state.last.factor : undefined
+    const source = computed !== undefined ? 'reported' : remembered !== undefined ? 'remembered' : 'none'
+    const factor = computed ?? remembered ?? 1
+
+    // Drift is expected as the content mix changes; persist only a real shift.
+    if (computed !== undefined && (!state.last
+        || state.last.model !== key
+        || Math.abs(computed - state.last.factor) > state.last.factor * 0.02)) {
+        state.last = {model: key, factor: computed}
+        pi.appendEntry<Calibration>(ENTRY_TYPE, state.last)
+    }
+
+    const used = usedReported ? usage!.tokens! : Math.round(estimated * factor)
+    const scaled = scaleRows(rows, factor, used)
 
     if (window > 0) {
-        rows.push({label: 'Free space', marker: '○', tokens: Math.max(window - used, 0)})
+        scaled.push({label: 'Free space', marker: '○', tokens: Math.max(window - used, 0)})
     }
 
     const model = ctx.model
@@ -286,9 +337,23 @@ function buildBreakdown (pi: ExtensionAPI, ctx: ExtensionCommandContext): Contex
     const thinking = ctx.thinkingLevel && ctx.thinkingLevel !== 'off' ? ` (${capitalize(ctx.thinkingLevel)})` : ''
     const title = window > 0
         ? `${modelName}${thinking} · ${formatTokens(used)}/${formatTokens(window)} tokens (${formatPercent(used, window)})`
-        : `${modelName}${thinking} · ${formatTokens(used)} tokens (estimated)`
+        : `${modelName}${thinking} · ${formatTokens(used)} tokens`
 
-    return {title, window, used, usedIsEstimated, rows}
+    return {title, window, used, rows: scaled, calibration: {factor, source}}
+}
+
+/**
+ * Apply the calibration factor and put the rounding remainder on the largest
+ * row, so the categories add up to the provider total exactly.
+ */
+function scaleRows (rows: CategoryRow[], factor: number, target: number): CategoryRow[] {
+    const scaled = rows.map(row => ({...row, tokens: Math.max(0, Math.round(row.tokens * factor))}))
+    const remainder = target - scaled.reduce((sum, row) => sum + row.tokens, 0)
+    if (remainder === 0 || scaled.length === 0) return scaled
+
+    const largest = scaled.reduce((best, row, index) => row.tokens > scaled[best].tokens ? index : best, 0)
+    scaled[largest] = {...scaled[largest], tokens: Math.max(0, scaled[largest].tokens + remainder)}
+    return scaled
 }
 
 function plainLines (breakdown: ContextBreakdown): string[] {
@@ -300,10 +365,70 @@ function plainLines (breakdown: ContextBreakdown): string[] {
         ...breakdown.rows.map(row =>
             `${row.marker} ${row.label}: ${formatTokens(row.tokens)} tokens (${formatPercent(row.tokens, breakdown.window)})`),
     ]
-    if (breakdown.usedIsEstimated) {
-        lines.push('', 'Category tokens are chars/4 estimates; no provider-reported total yet.')
+    if (breakdown.calibration.source !== 'reported') {
+        lines.push('', calibrationNote(breakdown))
     }
     return lines
+}
+
+/**
+ * Segment counts for the category bar, one per colour group. A group that is
+ * present keeps at least one segment when the bar has room for every group,
+ * because a small group (the system prompt at a fraction of a percent) would
+ * otherwise round away and its colour would never appear.
+ */
+function barParts (
+    rows: CategoryRow[],
+    used: number,
+    segments: number,
+): {color: 'accent' | 'success', count: number}[] {
+    if (used <= 0 || segments <= 0) return []
+
+    const groups = (['accent', 'success'] as const)
+        .map(color => ({
+            color,
+            tokens: rows
+                .filter(row => row.marker === (color === 'accent' ? '●' : '◆'))
+                .reduce((sum, row) => sum + row.tokens, 0),
+        }))
+        .filter(group => group.tokens > 0)
+    if (groups.length === 0) return []
+
+    const counted = allocateSegments(groups.map(group => group.tokens), segments)
+    return groups
+        .map((group, index) => ({color: group.color, count: counted[index]}))
+        .filter(part => part.count > 0)
+}
+
+/** Largest-remainder allocation of `total` segments over `weights`. */
+function allocateSegments (weights: number[], total: number): number[] {
+    const sum = weights.reduce((acc, weight) => acc + weight, 0)
+    if (sum <= 0 || total <= 0) return weights.map(() => 0)
+
+    const exact = weights.map(weight => (weight / sum) * total)
+    const counts = exact.map(value => Math.floor(value))
+    let remaining = total - counts.reduce((acc, count) => acc + count, 0)
+
+    const byFraction = exact
+        .map((value, index) => ({index, fraction: value - Math.floor(value), weight: weights[index]}))
+        .sort((a, b) => b.fraction - a.fraction || b.weight - a.weight)
+    for (const {index} of byFraction) {
+        if (remaining <= 0) break
+        counts[index] += 1
+        remaining -= 1
+    }
+
+    if (total >= weights.length) {
+        for (const [index, count] of counts.entries()) {
+            if (count > 0) continue
+            const widest = counts.indexOf(Math.max(...counts))
+            if (counts[widest] <= 1) break
+            counts[widest] -= 1
+            counts[index] = 1
+        }
+    }
+
+    return counts
 }
 
 class ContextBreakdownComponent implements Component {
@@ -359,10 +484,14 @@ class ContextBreakdownComponent implements Component {
         const breakdown = this.breakdown
         const labelWidth = Math.max(...breakdown.rows.map(row => row.label.length))
         const segments = Math.max(10, Math.min(BAR_SEGMENTS, width - 2))
-        const filled = breakdown.window > 0
-            ? Math.round((breakdown.used / breakdown.window) * segments)
-            : 0
-        const bar = theme.fg('accent', '█'.repeat(Math.min(filled, segments)))
+        const usedSegments = breakdown.window > 0
+            ? breakdown.used > 0
+                ? Math.max(1, Math.min(segments, Math.round((breakdown.used / breakdown.window) * segments)))
+                : 0
+            : segments
+        const parts = barParts(breakdown.rows, breakdown.used, usedSegments)
+        const filled = parts.reduce((sum, part) => sum + part.count, 0)
+        const bar = parts.map(part => theme.fg(part.color, '█'.repeat(part.count))).join('')
             + theme.fg('dim', '░'.repeat(Math.max(segments - filled, 0)))
 
         return [
@@ -379,21 +508,29 @@ class ContextBreakdownComponent implements Component {
                 return ` ${marker} ${label}: ${value}`
             }),
             '',
-            theme.fg('dim', truncateToWidth(
-                breakdown.usedIsEstimated
-                    ? ' Category tokens are chars/4 estimates; no provider-reported total yet.'
-                    : ' Category tokens are chars/4 estimates and will not sum exactly to the provider total.',
-                width,
-            )),
+            theme.fg('dim', truncateToWidth(` ${calibrationNote(breakdown)}`, width)),
         ]
     }
 }
 
+function calibrationNote (breakdown: ContextBreakdown): string {
+    const {factor, source} = breakdown.calibration
+    if (source === 'none') return 'Chars/4 estimates; no provider total yet.'
+    if (source === 'remembered') return `Chars/4 × ${factor.toFixed(2)}, from this session's earlier total.`
+    return `Chars/4 × ${factor.toFixed(2)}, scaled to the provider total.`
+}
+
 export default function (pi: ExtensionAPI) {
+    const state: CalibrationState = {}
+
+    pi.on('session_start', (_event, ctx) => {
+        state.last = restoreCalibration(ctx)
+    })
+
     pi.registerCommand('context', {
         description: 'Show where the context window is spent (user/agent/tool/system categories)',
         handler: async (_args, ctx) => {
-            const breakdown = buildBreakdown(pi, ctx)
+            const breakdown = buildBreakdown(pi, ctx, state)
 
             if (ctx.mode === 'tui') {
                 await ctx.ui.custom<void>((tui, theme, _keybindings, done) => {
