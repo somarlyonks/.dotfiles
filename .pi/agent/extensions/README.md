@@ -10,6 +10,7 @@
 - context-breakdown
 - english-coach
 - model-theme
+- review-loop
 - stream-output
 - working-message
 - zed-links
