@@ -224,6 +224,25 @@ const drawsNoRowLines = (row: ToolExecutionRow, lines: string[]) => lines.length
 const renderComponent = (c: unknown, width: number): string[] =>
     typeof (c as ComponentLike | undefined)?.render === 'function' ? (c as ComponentLike).render(width) : []
 
+// Pi 1.11's ScrollView expects a real ChildLines (height, joinLines, anchorAt, rowOf),
+// while its Container hit-tests entries. Borrow the prototype from a probe render,
+// since ChildLines is not exported from @earendil-works/pi-tui.
+function childLinesPrototype (): object | undefined {
+    return tryOr(() => {
+        const probe = new Container()
+        probe.render(1)
+        const childLines = (probe as unknown as {childLines?: unknown}).childLines
+        if (typeof childLines !== 'object' || childLines === null) return undefined
+        const proto = Object.getPrototypeOf(childLines) as Record<string, unknown> | null
+        return proto
+            && typeof proto.joinLines === 'function'
+            && typeof proto.anchorAt === 'function'
+            && typeof proto.rowOf === 'function'
+            ? proto
+            : undefined
+    }, undefined)
+}
+
 function renderInsetBlock (width: number, build: (contentWidth: number) => string[]): string[] {
     const max = Math.max(1, width)
     const decoration = Math.min(3, Math.max(0, max - 8))
@@ -648,6 +667,7 @@ function renderContainerWithToolGroups (children: unknown[], width: number, them
 // --- Extension entrypoint ---
 
 export default function (pi: ExtensionAPI) {
+    const childLinesProto = childLinesPrototype()
     const state: RuntimeState = {
         cwd: process.cwd(),
         promptPaths: new Set(),
@@ -709,8 +729,20 @@ export default function (pi: ExtensionAPI) {
                     }
                     try {
                         const drawn = renderContainerWithToolGroups(children, width, theme, state)
-                    // Pi 1.10 routes clicks via `childLines`.
-                    ;(this as {childLines?: unknown}).childLines = {width, children: [...children], parts: drawn.parts, lines: drawn.lines}
+                        // Pi 1.11 hit-tests via `ChildLines.entries`; Pi 1.10 used `parts`.
+                        const layout = {
+                            width,
+                            children: [...children],
+                            parts: drawn.parts,
+                            lines: drawn.lines,
+                            entries: drawn.parts.map(lines => ({kind: 'lines', lines})),
+                        }
+                        ;(this as {childLines?: unknown}).childLines = childLinesProto
+                            ? Object.assign(Object.create(childLinesProto), layout, {
+                                height: drawn.lines.length,
+                                joined: drawn.lines,
+                            })
+                            : layout
                         return drawn.lines
                     } catch {
                         return orig.render!.call(this, width) as string[]

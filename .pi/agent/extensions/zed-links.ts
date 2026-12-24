@@ -26,7 +26,7 @@ import {statSync} from 'node:fs'
 
 import type {ExtensionAPI, Theme} from '@earendil-works/pi-coding-agent'
 import {keyHint} from '@earendil-works/pi-coding-agent'
-import {getCapabilities, hyperlink, Text} from '@earendil-works/pi-tui'
+import {getCapabilities, hyperlink, Markdown, Text} from '@earendil-works/pi-tui'
 
 const SCHEME = process.env.PI_EDITOR_SCHEME || 'zed'
 const ENABLED = process.env.PI_EDITOR_LINKS !== '0'
@@ -95,6 +95,64 @@ function editorUrl (ref: PathRef): string {
 
 function link (text: string, url: string): string {
     return getCapabilities().hyperlinks ? hyperlink(text, url) : text
+}
+
+const MARKDOWN_LINK_PATCH = Symbol.for('pi.zed-links.markdown-link-patch.v1')
+
+type MarkdownThemeWithLinks = {
+    resolveLink?: (href: string) => string | undefined
+}
+
+type MarkdownPatch = {
+    original: (this: {theme?: MarkdownThemeWithLinks}, width: number) => string[]
+    wrapper: (this: {theme?: MarkdownThemeWithLinks}, width: number) => string[]
+    active: boolean
+    scheme: string
+}
+
+// Pi 1.11 Markdown only resolves http(s), mailto and file links, so it drops
+// the editor scheme zed-links emits. Let the theme resolver pass our scheme
+// through while Markdown renders.
+function installMarkdownLinkPatch (scheme: string): () => void {
+    const proto = Markdown.prototype as unknown as Record<string | symbol, any>
+    const existing = proto[MARKDOWN_LINK_PATCH] as MarkdownPatch | undefined
+    if (existing) {
+        existing.active = true
+        existing.scheme = scheme
+        return () => {
+            existing.active = false
+        }
+    }
+
+    const original = proto.render as MarkdownPatch['original']
+    const wrapper: MarkdownPatch['wrapper'] = function (width) {
+        const record = proto[MARKDOWN_LINK_PATCH] as MarkdownPatch
+        if (!record.active) return original.call(this, width)
+        const theme = this.theme
+        if (!theme) return original.call(this, width)
+        const resolveLink = theme.resolveLink
+            ?? ((href: string) => /^(?:https?|mailto|file):/i.test(href) ? href : undefined)
+        const resolveWithEditorScheme = (href: string): string | undefined =>
+            typeof href === 'string' && href.startsWith(`${record.scheme}://`)
+                ? href
+                : resolveLink(href)
+        this.theme = {...theme, resolveLink: resolveWithEditorScheme}
+        try {
+            return original.call(this, width)
+        } finally {
+            this.theme = theme
+        }
+    }
+
+    const record: MarkdownPatch = {original, wrapper, active: true, scheme}
+    proto.render = wrapper
+    Object.defineProperty(proto, MARKDOWN_LINK_PATCH, {configurable: true, value: record})
+    return () => {
+        if (proto[MARKDOWN_LINK_PATCH] !== record) return
+        record.active = false
+        if (proto.render === wrapper) proto.render = original
+        delete proto[MARKDOWN_LINK_PATCH]
+    }
 }
 
 /** Rewrite paths in a single Markdown line. Runs outside fenced code blocks. */
@@ -220,8 +278,14 @@ function formatSearchResult (
 export default function (pi: ExtensionAPI) {
     if (!ENABLED) return
 
+    const unpatchMarkdownLinks = installMarkdownLinkPatch(SCHEME)
+
     pi.on('session_start', (_event, ctx) => {
         if (ctx.cwd) baseDir = ctx.cwd
+    })
+
+    pi.on('session_shutdown', () => {
+        unpatchMarkdownLinks()
     })
 
     pi.registerMarkdownTransformer((markdown) => {
