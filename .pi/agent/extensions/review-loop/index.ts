@@ -633,6 +633,18 @@ async function workingTreeFingerprint(pi: ExtensionAPI, repoRoot: string, baseSh
 	return hash.digest('hex')
 }
 
+async function hasReviewableChanges(pi: ExtensionAPI, repoRoot: string, baseSha: string): Promise<boolean> {
+	const status = await git(pi, repoRoot, ['status', '--porcelain'], 30_000)
+	if (status.code !== 0) throw new Error(`git status failed: ${status.stderr.trim()}`)
+	if (status.stdout.trim()) return true
+	const diff = await git(pi, repoRoot, ['diff', '--quiet', baseSha, '--'], 60_000)
+	if (diff.code === 1) return true
+	if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr.trim()}`)
+	const commits = await git(pi, repoRoot, ['rev-list', '--count', `${baseSha}..HEAD`], 30_000)
+	if (commits.code !== 0) throw new Error(`git rev-list failed: ${commits.stderr.trim()}`)
+	return Number.parseInt(commits.stdout.trim(), 10) > 0
+}
+
 function formatFindingsSection(findings: ReviewFinding[]): string {
 	const indent = (text: string) => text.split('\n').map((line) => `   ${line}`).join('\n')
 	return findings
@@ -761,6 +773,13 @@ async function runReviewLoop(
 		thinkingLevel: options.model ? undefined : ctx.thinkingLevel,
 		timeoutMs: options.timeoutMs,
 		signal: run.abortController.signal,
+	}
+	if (!(await hasReviewableChanges(pi, repoRoot, baseSha))) {
+		stop(
+			`## Review loop stopped — nothing to review\n\nHEAD and the working tree match baseline \`${baseSha.slice(0, 12)}\`. Pass --base <ref> or leave the change uncommitted.`,
+			'Review stopped: nothing to review',
+		)
+		return
 	}
 	const history: string[] = []
 	let totalCost = 0
